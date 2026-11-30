@@ -16,11 +16,14 @@ Deno.serve(async(req:Request)=>{
  const raw=await req.text();if(raw.length>1450000)return reply({error:"Consulta demasiado larga"},413);
  let body;try{body=JSON.parse(raw)}catch{return reply({error:"Consulta no válida"},400)}
  const secret=Deno.env.get("SHADOW_AI_OPENAI_KEY"),model=Deno.env.get("SHADOW_AI_MODEL");
- const enabled=Deno.env.get("SHADOW_AI_ENABLED")==="true"&&Boolean(secret&&model);
+ const settingsResponse=await fetch(url+"/rest/v1/rpc/sb_ai_get_settings",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(8000)});
+ if(!settingsResponse.ok)return reply({error:"No se pudo comprobar la configuración"},503);
+ const cfg=await settingsResponse.json();
+ const enabled=cfg?.enabled===true&&cfg.member_limit>0&&cfg.global_limit>0&&Deno.env.get("SHADOW_AI_ENABLED")==="true"&&Boolean(secret&&model);
  const imageModel=Deno.env.get("SHADOW_AI_IMAGE_MODEL")||"gpt-image-2";
- const imageEnabled=enabled&&Deno.env.get("SHADOW_AI_IMAGES_ENABLED")!=="false";
+ const imageEnabled=enabled&&cfg.image_limit>0&&Deno.env.get("SHADOW_AI_IMAGES_ENABLED")!=="false";
  const webEnabled=enabled&&Deno.env.get("SHADOW_AI_WEB_ENABLED")!=="false";
- if(body?.mode==="status")return reply({enabled,vision:enabled,images:imageEnabled,web:webEnabled,pdf:enabled});
+ if(body?.mode==="status")return reply({enabled,vision:enabled,images:imageEnabled,web:webEnabled,pdf:enabled,member_limit:cfg?.member_limit,global_limit:cfg?.global_limit,image_limit:cfg?.image_limit});
  if(raw.length>36000&&!["vision","pdf"].includes(body?.mode))return reply({error:"Consulta demasiado larga"},413);
  if(!enabled)return reply({error:"Modo generativo aún no configurado"},503);
  if(body?.consent!==true||typeof body?.question!=="string")return reply({error:"Confirma el envío de la consulta"},400);
