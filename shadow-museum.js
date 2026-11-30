@@ -1,0 +1,57 @@
+/* SB V3 — Shadow Museum */
+window.SBShadowMuseum=(()=>{
+'use strict';
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
+const ok=r=>{if(r.error)throw r.error;return r.data;};
+const btn=(text,fn)=>{const b=el('button',text,'outline-btn mini');b.type='button';b.onclick=fn;return b;};
+const box=()=>{const n=el('section');n.style.cssText='padding:16px;border:1px solid #a855f766;border-radius:16px;margin:12px 0;overflow-wrap:anywhere';return n;};
+const date=s=>new Date(s).toLocaleString('es-ES',{dateStyle:'medium',timeStyle:'short'});
+const themes={history:'📜 Historia',anime:'🌸 Anime',gaming:'🎮 Gaming',creativity:'🎨 Creatividad',universe:'🌌 Universo'};
+const field=(label,c)=>{const l=el('label',label);l.style.cssText='display:grid;gap:4px;margin:8px 0';l.append(c);return l;};
+const textInput=(max,value='')=>{const n=el('input');n.required=true;n.minLength=3;n.maxLength=max;n.value=value;return n;};
+const area=(max,value='',required=false)=>{const n=el('textarea');n.maxLength=max;n.rows=4;n.value=value;n.required=required;return n;};
+const paragraph=(s)=>{const n=el('p',s);n.style.whiteSpace='pre-wrap';return n;};
+async function mount(){
+ const root=document.getElementById('sb-shadow-museum');if(!root)return;
+ root.replaceChildren();const status=el('p','Cargando museo…');status.setAttribute('role','status');status.setAttribute('aria-live','polite');const body=el('div');root.append(status,body);
+ try{
+ const user=ok(await sb.auth.getSession()).session?.user;if(!root.isConnected)return;if(!user){status.textContent='Inicia sesión para acceder a Shadow Museum.';const a=el('a','Iniciar sesión','gradient-btn');a.href='#/auth';body.append(a);return;}
+ let busy=false,loading=false,selected=null,tab='official',filter='all',create=false,editing=false,opened=null;
+ async function act(action,data){if(busy||loading)return;busy=true;status.textContent='Guardando…';
+ try{const res=ok(await sb.rpc('sb_museum_action',{p_action:action,p_data:data}));if(action==='create'){selected=res.id;tab='mine';create=false;}if(action==='delete'||action==='hide')selected=null;if(action==='edit')editing=false;if(action==='capsule_create')create=false;if(action==='capsule_delete')opened=null;await load();if(root.isConnected)status.textContent=action==='visit'?'✅ Visita registrada.':'✅ Cambios guardados.';}
+ catch(e){status.textContent='No se pudo completar: '+e.message;}finally{busy=false;}}
+ function editor(parent,e=null){const form=el('form'),title=textInput(100,e?.title||''),desc=area(1500,e?.description||''),theme=el('select'),submit=el('button',e?'Guardar cambios':'Crear borrador','gradient-btn mini');submit.type='submit';for(const [id,name] of Object.entries(themes)){const o=el('option',name);o.value=id;theme.append(o);}theme.value=e?.theme||'creativity';form.append(field('Título de exposición',title),field('Descripción',desc),field('Temática',theme),el('p','Añade piezas propias o autorizadas. No publiques datos privados ni contenido explícito.'),submit);form.onsubmit=ev=>{ev.preventDefault();act(e?'edit':'create',{...(e?{exhibition_id:e.id}:{}),title:title.value.trim(),description:desc.value,theme:theme.value});};parent.append(form);}
+ async function load(){if(loading||!root.isConnected)return;loading=true;
+ try{
+ const [n,official,mine,community,v,c,role]=await Promise.all([sb.rpc('sb_museum_now'),sb.from('sb_museum_exhibitions').select('*').is('curator_id',null).eq('published',true).order('created_at'),sb.from('sb_museum_exhibitions').select('*').eq('curator_id',user.id).order('created_at',{ascending:false}),sb.from('sb_museum_exhibitions').select('*').not('curator_id','is',null).eq('published',true).eq('hidden',false).order('created_at',{ascending:false}).limit(100),sb.from('sb_museum_visits').select('exhibition_id,visited_at').eq('user_id',user.id),sb.from('sb_museum_capsules').select('*').eq('user_id',user.id).order('opens_at'),sb.from('site_staff_roles').select('role,expires_at').eq('user_id',user.id).maybeSingle()]);
+ const now=Date.parse(ok(n)),officials=ok(official)||[],own=ok(mine)||[],publicList=ok(community)||[],visits=new Map((ok(v)||[]).map(x=>[x.exhibition_id,x.visited_at])),capsules=ok(c)||[],staff=!role.error&&['admin','moderator'].includes(role.data?.role)&&(!role.data.expires_at||Date.parse(role.data.expires_at)>now);
+ if(!root.isConnected)return;body.replaceChildren();
+ const hero=box();hero.style.background='linear-gradient(145deg,#49304f,#152037)';hero.style.color='#fff';hero.append(el('h2','🏛️ Shadow Museum · La memoria de SB'),el('p','Descubre nuestra historia, organiza exposiciones y conserva recuerdos para el futuro.'),el('p',officials.filter(e=>visits.has(e.id)).length+'/'+officials.length+' recuerdos oficiales · '+own.length+'/10 exposiciones propias · '+capsules.length+'/10 cápsulas'));body.append(hero);
+ const nav=el('div');nav.style.cssText='display:flex;flex-wrap:wrap;gap:8px';for(const [id,label] of [['official','🏛️ Salas oficiales'],['community','🌐 Exposiciones'],['mine','🎨 Mis exposiciones'],['capsules','⏳ Cápsulas del tiempo'],['collection','🏅 Mi colección']]){const b=btn(label,()=>{tab=id;selected=null;opened=null;create=false;editing=false;load();});b.disabled=tab===id;nav.append(b);}body.append(nav);
+ if(tab==='capsules'){
+ const panel=box();panel.append(el('h2','⏳ Mis cápsulas privadas'),el('p','El mensaje permanece oculto hasta la fecha de apertura, incluso para ti. No guardes contraseñas ni información sensible: no es cifrado de extremo a extremo.'),btn(create?'Cerrar formulario':'➕ Sellar cápsula',()=>{create=!create;load();}));
+ if(create){const form=el('form'),title=textInput(100),message=area(3000,'',true),opens=el('input'),send=el('button','Sellar cápsula','gradient-btn mini');opens.type='datetime-local';opens.required=true;const localDate=new Date(now+25*3600000);const localIso=new Date(localDate.getTime()-localDate.getTimezoneOffset()*60000).toISOString().slice(0,16);opens.value=localIso;send.type='submit';form.append(field('Título',title),field('Mensaje privado',message),field('Fecha y hora de apertura (hora local)',opens),el('p','Elige una fecha entre 24 horas y cinco años en el futuro.'),send);form.onsubmit=ev=>{ev.preventDefault();if(!confirm('¿Sellar el mensaje hasta la fecha elegida?'))return;act('capsule_create',{title:title.value.trim(),body:message.value,opens_at:new Date(opens.value).toISOString()});};panel.append(form);}
+ for(const c of capsules){const card=box(),ready=Date.parse(c.opens_at)<=now;card.append(el('h3',c.title),el('p',(ready?'🔓 Disponible':'🔒 Sellada')+' · Apertura: '+date(c.opens_at)));const open=btn('Abrir cápsula',()=>{opened=c.id;load();});open.disabled=!ready;card.append(open,btn('Eliminar cápsula',()=>{if(confirm('¿Eliminar esta cápsula definitivamente?'))act('capsule_delete',{capsule_id:c.id});}));if(ready&&opened===c.id){const message=ok(await sb.from('sb_museum_capsule_contents').select('body').eq('capsule_id',c.id).maybeSingle());if(message)card.append(paragraph(message.body));else card.append(el('p','El mensaje todavía no está disponible.'));}panel.append(card);}if(!capsules.length)panel.append(el('p','Aún no tienes cápsulas.'));body.append(panel);
+ }else if(tab==='collection'){
+ const panel=box();panel.append(el('h2','🏅 Recuerdos conmemorativos'));for(const e of officials){panel.append(el('h3',(visits.has(e.id)?'✅ ':'🔒 ')+(e.souvenir||e.title)),el('p',visits.has(e.id)?'Conseguido: '+date(visits.get(e.id)):'Visita '+e.title+' para desbloquearlo.'));}body.append(panel);
+ }else{
+ const list=tab==='official'?officials:tab==='mine'?own:publicList;
+ if(tab==='mine'){body.append(btn(create?'Cerrar formulario':'➕ Crear exposición',()=>{create=!create;load();}));if(create){const panel=box();editor(panel);body.append(panel);}}
+ const sel=el('select');sel.setAttribute('aria-label','Filtrar temática');for(const [id,label] of [['all','Todas las temáticas'],...Object.entries(themes)]){const o=el('option',label);o.value=id;sel.append(o);}sel.value=filter;sel.onchange=()=>{filter=sel.value;load();};body.append(sel);
+ const grid=el('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px';
+ for(const e of list.filter(x=>filter==='all'||x.theme===filter)){const card=box();card.append(el('h3',e.title),el('p',themes[e.theme]),el('p',e.description),el('p',e.hidden?'Retirada por moderación':e.published?(visits.has(e.id)?'✅ Visitada':'Disponible'):'🔒 Borrador'),btn('Entrar en exposición',()=>{selected=e.id;editing=false;load();}));grid.append(card);}if(!grid.children.length)grid.append(el('p','No hay exposiciones disponibles.'));body.append(grid);
+ if(selected){const e=ok(await sb.from('sb_museum_exhibitions').select('*').eq('id',selected).maybeSingle());if(!root.isConnected)return;if(!e){selected=null;body.append(el('p','Exposición no disponible.'));}else{
+ const owner=e.curator_id===user.id,detail=box();detail.append(el('h2',e.title),paragraph(e.description));const entries=ok(await sb.from('sb_museum_entries').select('*').eq('exhibition_id',e.id).order('sort_order'))||[];
+ if(!root.isConnected)return;
+ for(const entry of entries){const card=box();card.append(el('h3',entry.sort_order+'. '+entry.title),paragraph(entry.body));if(owner&&!e.published)card.append(btn('Eliminar pieza',()=>{if(confirm('¿Eliminar esta pieza?'))act('entry_delete',{exhibition_id:e.id,entry_id:entry.id});}));detail.append(card);}if(!entries.length)detail.append(el('p','Todavía no hay piezas.'));
+ if(e.published&&!e.hidden){const b=btn(visits.has(e.id)?'✅ Visita registrada':'Registrar visita',()=>act('visit',{exhibition_id:e.id}));b.disabled=visits.has(e.id);detail.append(b);if(e.souvenir)detail.append(el('p',e.souvenir));}
+ if(owner){const pub=btn(e.published?'Volver a borrador':'Publicar exposición',()=>act(e.published?'unpublish':'publish',{exhibition_id:e.id}));pub.disabled=e.hidden||(!e.published&&!entries.length);detail.append(pub,btn('Eliminar exposición',()=>{if(confirm('¿Eliminar exposición, piezas y registro de visitas?'))act('delete',{exhibition_id:e.id});}));if(!e.published){detail.append(btn(editing?'Cerrar editor':'Editar exposición',()=>{editing=!editing;load();}));if(editing)editor(detail,e);if(entries.length<10){const form=el('form'),title=textInput(100),message=area(3000,'',true),send=el('button','Añadir pieza','gradient-btn mini');send.type='submit';form.append(field('Título de pieza',title),field('Texto de la pieza',message),send);form.onsubmit=ev=>{ev.preventDefault();act('entry_create',{exhibition_id:e.id,title:title.value.trim(),body:message.value});};detail.append(form);}}}
+ if(staff&&e.curator_id&&e.published&&!e.hidden)detail.append(btn('Retirar por moderación',()=>{if(confirm('¿Retirar esta exposición de la comunidad?'))act('hide',{exhibition_id:e.id});}));
+ detail.append(btn('Cerrar exposición',()=>{selected=null;load();}));body.append(detail);}}
+ }
+ body.append(btn('↻ Actualizar',load));status.textContent='Tus visitas, colecciones y cápsulas se guardan en Supabase.';
+ }catch(e){status.textContent='No se pudo cargar Shadow Museum: '+e.message;body.append(btn('Reintentar',load));}finally{loading=false;}}
+ await load();
+ }catch(e){status.textContent='No se pudo iniciar Shadow Museum: '+e.message;body.append(btn('Reintentar',mount));}}
+return {mount};
+})();
