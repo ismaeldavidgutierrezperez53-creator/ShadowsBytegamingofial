@@ -23,6 +23,7 @@ Deno.serve(async(req:Request)=>{
  const enabled=cfg?.enabled===true&&cfg.member_limit>0&&cfg.global_limit>0&&Deno.env.get("SHADOW_AI_ENABLED")==="true"&&Boolean(secret&&model);
  const imageModel=Deno.env.get("SHADOW_AI_IMAGE_MODEL")||"gpt-image-2";
  const imageEnabled=enabled&&cfg.image_limit>0&&Deno.env.get("SHADOW_AI_IMAGES_ENABLED")!=="false";
+ const editEnabled=imageEnabled&&Deno.env.get("SHADOW_AI_EDITS_ENABLED")!=="false";
  const webEnabled=enabled&&Deno.env.get("SHADOW_AI_WEB_ENABLED")!=="false";
  const liveModel=Deno.env.get("SHADOW_AI_REALTIME_MODEL")||"gpt-realtime-2.1-mini";
  const voiceAllowed=enabled&&Deno.env.get("SHADOW_AI_LIVE_ENABLED")!=="false";
@@ -30,7 +31,7 @@ Deno.serve(async(req:Request)=>{
  async function voiceStatus(){const res=await fetch(url+"/rest/v1/rpc/sb_ai_voice_status",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(8000)});return res.ok?await res.json():null;}
  async function signature(id:string){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret||""),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode("shadow-ai-live:"+uid+":"+id)))).map(x=>x.toString(16).padStart(2,"0")).join("");}
  async function hangup(id:string){const res=await fetch("https://api.openai.com/v1/realtime/calls/"+encodeURIComponent(id)+"/hangup",{method:"POST",headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(7000)});return res.ok||res.status===404;}
- if(body?.mode==="status"){let voice=null;try{voice=await voiceStatus();}catch{}return reply({enabled,vision:enabled,images:imageEnabled,web:webEnabled,pdf:enabled,member_limit:cfg?.member_limit,global_limit:cfg?.global_limit,image_limit:cfg?.image_limit,live:voiceAllowed&&voice!==null,voice_used:voice?.used??null,voice_community:voice?.community??null,live_voices:voiceAllowed&&voice!==null?liveVoices:[]});}
+ if(body?.mode==="status"){let voice=null;try{voice=await voiceStatus();}catch{}return reply({enabled,vision:enabled,images:imageEnabled,edits:editEnabled,web:webEnabled,pdf:enabled,member_limit:cfg?.member_limit,global_limit:cfg?.global_limit,image_limit:cfg?.image_limit,live:voiceAllowed&&voice!==null,voice_used:voice?.used??null,voice_community:voice?.community??null,live_voices:voiceAllowed&&voice!==null?liveVoices:[]});}
  if(body?.mode==="live_stop"){
   if(!secret||typeof body.call_id!=="string"||!/^rtc_[A-Za-z0-9_-]+$/.test(body.call_id)||typeof body.signature!=="string"||body.signature.length!==64)return reply({error:"Sesión inválida"},400);
   const expected=await signature(body.call_id);let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^body.signature.charCodeAt(i);if(diff!==0)return reply({error:"Sesión inválida"},403);
@@ -53,7 +54,7 @@ Deno.serve(async(req:Request)=>{
   runtime.waitUntil((async()=>{await new Promise(r=>setTimeout(r,65000));try{await hangup(id);}catch{console.warn("No se pudo aplicar cierre automático de voz");}})());
   const sdp=await res.text();return reply({sdp,call_id:id,signature:await signature(id),seconds:60,voice:selectedVoice,transcribe:body.transcribe===true});
  }
- if(raw.length>36000&&!["vision","pdf"].includes(body?.mode))return reply({error:"Consulta demasiado larga"},413);
+ if(raw.length>36000&&!["vision","pdf","edit"].includes(body?.mode))return reply({error:"Consulta demasiado larga"},413);
  if(!enabled)return reply({error:"Modo generativo aún no configurado"},503);
  if(body?.consent!==true||typeof body?.question!=="string")return reply({error:"Confirma el envío de la consulta"},400);
  const question=body.question.trim();if(!question||question.length>1000)return reply({error:"Escribe entre 1 y 1000 caracteres"},400);
@@ -64,6 +65,28 @@ Deno.serve(async(req:Request)=>{
     history.push({role:item.role,content:item.content.trim().slice(0,1200)});
    }
   }
+ }
+ if(body.mode==="edit"){
+  if(!editEnabled)return reply({error:"Edición de imágenes desactivada"},503);
+  const match=typeof body.image==="string"&&body.image.length<=1400000?body.image.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/):null;
+  if(!match)return reply({error:"Selecciona una imagen JPEG, PNG o WebP de hasta 1 MB"},400);
+  let bytes:Uint8Array;
+  try{bytes=Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0));}catch{return reply({error:"Imagen inválida"},400);}
+  const kind=match[1];
+  const valid=kind==="jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:kind==="png"?[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v):bytes.length>12&&String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WEBP";
+  if(!valid||bytes.length>1048576)return reply({error:"Formato de imagen inválido o demasiado grande"},400);
+  const fd=new FormData();
+  fd.set("image",new Blob([bytes],{type:"image/"+kind}),"original."+(kind==="jpeg"?"jpg":kind));
+  fd.set("model",imageModel);
+  fd.set("prompt","Edita la imagen adjunta según la solicitud, preservando los elementos que no se pide cambiar. Mantén un resultado adecuado para una comunidad general. No generes desnudez explícita, contenido íntimo no consentido, sexualización de menores ni violencia gráfica. Solicitud: "+question);
+  fd.set("size","1024x1024");fd.set("quality","low");fd.set("n","1");fd.set("output_format","jpeg");
+  const limit=await fetch(url+"/rest/v1/rpc/sb_ai_reserve_image",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(8000)});
+  if(!limit.ok||await limit.json()!==true)return reply({error:"Límite diario de imágenes alcanzado o cuenta restringida"},429);
+  const img=await fetch("https://api.openai.com/v1/images/edits",{method:"POST",headers:{Authorization:"Bearer "+secret},body:fd,signal:AbortSignal.timeout(95000)});
+  if(!img.ok)return reply({error:"El proveedor no pudo editar la imagen. Comprueba el acceso al modelo y las condiciones de uso."},502);
+  const encoded=(await img.json())?.data?.[0]?.b64_json;
+  if(typeof encoded!=="string"||encoded.length>5000000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return reply({error:"Imagen editada no disponible"},502);
+  return reply({image:encoded,mime:"image/jpeg",mode:"edit"});
  }
  if(body.mode==="generate"){
   if(!imageEnabled)return reply({error:"Generación desactivada"},503);
