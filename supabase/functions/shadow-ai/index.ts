@@ -44,14 +44,14 @@ Deno.serve(async(req:Request)=>{
   const quota=await fetch(url+"/rest/v1/rpc/sb_ai_reserve_voice",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(8000)});
   if(!quota.ok||await quota.json()!==true)return reply({error:"Límite diario de voz alcanzado o acceso no autorizado"},429);
   const runtime=(globalThis as any).EdgeRuntime;if(!runtime?.waitUntil)return reply({error:"Protección de duración no disponible"},503);
-  const fd=new FormData();fd.set("sdp",body.sdp);fd.set("session",JSON.stringify({type:"realtime",model:liveModel,instructions:"Eres Shadow AI de Shadows Byte Gaming Official. Habla en español, con respuestas breves, adecuadas para una comunidad general. No inventes datos actuales, no solicites datos personales, no afirmes acceder a cuentas o ejecutar acciones. No tienes herramientas externas.",audio:{output:{voice:selectedVoice}}}));
+  const fd=new FormData();fd.set("sdp",body.sdp);fd.set("session",JSON.stringify({type:"realtime",model:liveModel,instructions:"Eres Shadow AI de Shadows Byte Gaming Official. Habla en español, con respuestas breves, adecuadas para una comunidad general. No inventes datos actuales, no solicites datos personales, no afirmes acceder a cuentas o ejecutar acciones. No tienes herramientas externas.",audio:{output:{voice:selectedVoice},...(body.transcribe===true?{input:{transcription:{model:"gpt-transcribe"}}}:{})}}));
   const hashed=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(uid))))).map(x=>x.toString(16).padStart(2,"0")).join("");
   const res=await fetch("https://api.openai.com/v1/realtime/calls",{method:"POST",headers:{Authorization:"Bearer "+secret,"OpenAI-Safety-Identifier":hashed},body:fd,signal:AbortSignal.timeout(20000)});
   if(!res.ok)return reply({error:"OpenAI no pudo iniciar la voz. Comprueba el acceso al modelo Realtime."},502);
   const id=res.headers.get("location")?.split("/").pop()||"";
   if(!/^rtc_[A-Za-z0-9_-]+$/.test(id))return reply({error:"No se pudo identificar la sesión de voz"},502);
   runtime.waitUntil((async()=>{await new Promise(r=>setTimeout(r,65000));try{await hangup(id);}catch{console.warn("No se pudo aplicar cierre automático de voz");}})());
-  const sdp=await res.text();return reply({sdp,call_id:id,signature:await signature(id),seconds:60,voice:selectedVoice});
+  const sdp=await res.text();return reply({sdp,call_id:id,signature:await signature(id),seconds:60,voice:selectedVoice,transcribe:body.transcribe===true});
  }
  if(raw.length>36000&&!["vision","pdf"].includes(body?.mode))return reply({error:"Consulta demasiado larga"},413);
  if(!enabled)return reply({error:"Modo generativo aún no configurado"},503);
