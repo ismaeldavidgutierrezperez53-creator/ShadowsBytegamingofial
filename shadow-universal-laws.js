@@ -1,0 +1,34 @@
+/* Shadow Universe 7.0 — universal laws */
+window.SBUniversalLaws=(()=>{
+'use strict';
+const el=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;return n};
+const btn=(t,f)=>{const b=el('button',t);b.type='button';b.className='outline-btn mini';b.onclick=f;return b};
+const check=r=>{if(r.error)throw r.error;return r.data};
+const week=()=>{const d=new Date();d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10)};
+const errors={'Stabilized reality required':'Estabiliza primero la realidad con sus tres anclas.','Not enough sparks':'No tienes suficientes chispas.','Balance required':'Activa seis leyes: tres en expansión y tres en contención.','Creation code required':'Desbloquea primero el Código de la Creación.','Activate law first':'Activa primero la ley.','Account restricted':'Tu cuenta no puede participar.'};
+async function mount(host,user){
+if(!host?.isConnected)return;host.replaceChildren(el('h2','📜 Leyes del universo · Shadow Universe 7.0'),el('p','Define seis leyes narrativas en cada realidad estabilizada. Activar cuesta 2 chispas y cambiar el modo cuesta 1. Equilibra tres leyes en expansión y tres en contención para sellar el Código de la Creación. El código es permanente; la resonancia requiere mantener el equilibrio.'));
+const status=el('p','Cargando leyes…'),body=el('div');status.setAttribute('role','status');status.setAttribute('aria-live','polite');host.append(status,body);let busy=false,loading=false;
+const report=e=>{status.textContent=errors[e.message]||e.message||'Error de conexión'};
+async function act(action,id,revision,args={}){if(busy||loading)return;busy=true;try{const result=check(await sb.rpc('sb_universal_law_manage',{action,target_reality:id,expected_revision:revision,...args}));await load(result.applied===false?'Operación ya aplicada o estado sincronizado.':action==='seal'?'¡Código de la Creación desbloqueado! +5 polvo cósmico.':action==='resonate'?'¡Resonancia semanal! +2 chispas.':'Ley actualizada.');host.dispatchEvent(new CustomEvent('sb-laws-changed',{bubbles:true}));}catch(e){report(e)}finally{busy=false}}
+function section(t,color){const n=el('section');n.style.cssText='padding:14px;border:1px solid '+color+';border-radius:14px;margin:10px 0;overflow-wrap:anywhere';n.append(el('h3',t));body.append(n);return n}
+async function load(message){if(loading||!host.isConnected)return;loading=true;try{
+const [catalog,realities,settings,laws,wallet,resonances]=(await Promise.all([sb.from('sb_universal_law_catalog').select('*').order('sort_no'),sb.from('sb_member_realities').select('*').eq('user_id',user.id),sb.from('sb_reality_law_settings').select('*').eq('user_id',user.id),sb.from('sb_reality_laws').select('*').eq('user_id',user.id),sb.from('sb_creation_wallet').select('sparks').eq('user_id',user.id).maybeSingle(),sb.from('sb_reality_resonances').select('*').eq('user_id',user.id).order('week_start',{ascending:false}).limit(30)])).map(check);
+if(!host.isConnected)return;body.replaceChildren();status.textContent=message||'';
+const sparks=wallet?.sparks||0,claimed=resonances.some(r=>r.week_start===week()),sealed=settings.filter(s=>s.code_unlocked_at),stable=realities.filter(r=>r.stabilized_at);
+const info=section('⚖️ Equilibrio universal','#a855f7');info.append(el('p','✦ '+sparks+' chispas · '+sealed.length+'/3 códigos sellados'),el('p',claimed?'✓ Resonancia semanal realizada':'Resonancia disponible al mantener seis leyes equilibradas y el código sellado. Una por miembro y semana UTC.'));
+if(sealed.length)info.append(el('p','🎖️ Legislador universal'));if(sealed.length===3)info.append(el('p','👑 Guardián de la creación'));
+if(!stable.length){info.append(el('p','Necesitas una realidad estabilizada.'),btn('Ir al taller de realidades',()=>document.getElementById('sb-shadow-realities')?.scrollIntoView({behavior:'smooth'})));return}
+for(const r of stable){const s=settings.find(x=>x.reality_id===r.reality_id),rev=s?.revision??0,mine=laws.filter(l=>l.reality_id===r.reality_id),exp=mine.filter(l=>l.mode==='expansion').length,con=mine.length-exp,balanced=mine.length===6&&exp===3,card=section('🌌 '+r.name,balanced?'#4ade80':'#c084fc');
+card.append(el('p',mine.length+'/6 leyes · Expansión '+exp+' · Contención '+con),el('p',balanced?'✓ Equilibrio perfecto':'Equilibrio pendiente: necesitas 3 de cada modo.'));
+const bar=el('div');bar.style.cssText='display:flex;height:12px;border-radius:8px;overflow:hidden;background:#493d58;margin:10px 0';bar.setAttribute('role','img');bar.setAttribute('aria-label',exp+' leyes de expansión y '+con+' de contención de seis');for(const [n,color] of [[exp,'#67e8f9'],[con,'#fbbf24']]){const x=el('div');x.style.cssText='width:'+(n/6*100)+'%;background:'+color;bar.append(x)}card.append(bar);
+for(const c of catalog){const m=mine.find(l=>l.law_id===c.id),w=el('article');w.style.cssText='padding:10px;border:1px solid #a855f777;border-radius:10px;margin:8px 0';w.append(el('h4',c.symbol+' '+c.name+(m?' ✓':'')));const select=el('select');select.setAttribute('aria-label',c.name);for(const [v,t] of [['expansion','Expansión · '+c.expansion],['containment','Contención · '+c.containment]]){const o=el('option',t);o.value=v;select.append(o)}select.value=m?.mode||'expansion';const cost=m?1:c.spark_cost,b=btn(m?'Modificar · 1 ✦':'Activar · '+cost+' ✦',()=>{if(confirm('¿'+(m?'Modificar':'Activar')+' esta ley por '+cost+' chispas?'))act(m?'tune':'activate',r.reality_id,rev,{target_law:c.id,law_mode:select.value})});const disable=()=>{b.disabled=sparks<cost||!!m&&m.mode===select.value};disable();select.onchange=disable;w.append(select,b);card.append(w)}
+const seal=btn(s?.code_unlocked_at?'✓ Código de la Creación sellado':'Sellar Código · +5 polvo',()=>act('seal',r.reality_id,rev));seal.disabled=!!s?.code_unlocked_at||!balanced;
+const resonate=btn(claimed?'✓ Resonancia semanal realizada':'Resonar · +2 chispas',()=>act('resonate',r.reality_id,rev));resonate.disabled=claimed||!balanced||!s?.code_unlocked_at;card.append(seal,resonate);
+}
+const h=section('📜 Historial de resonancias','#a855f7'),d=el('details');d.append(el('summary','Últimas 30 resonancias'));for(const x of resonances)d.append(el('p',x.week_start+' · '+(realities.find(r=>r.reality_id===x.reality_id)?.name||x.reality_id)+' · +2 ✦'));h.append(d);
+}catch(e){report(e)}finally{loading=false}}
+host.append(btn('↻ Actualizar leyes',()=>load()),btn('✨ Ir a mis realidades',()=>document.getElementById('sb-shadow-realities')?.scrollIntoView({behavior:'smooth'})));host.parentElement?.addEventListener('sb-reality-changed',()=>{if(host.isConnected)load()});await load();
+}
+return {mount};
+})();
