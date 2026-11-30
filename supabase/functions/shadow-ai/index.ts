@@ -26,10 +26,11 @@ Deno.serve(async(req:Request)=>{
  const webEnabled=enabled&&Deno.env.get("SHADOW_AI_WEB_ENABLED")!=="false";
  const liveModel=Deno.env.get("SHADOW_AI_REALTIME_MODEL")||"gpt-realtime-2.1-mini";
  const voiceAllowed=enabled&&Deno.env.get("SHADOW_AI_LIVE_ENABLED")!=="false";
+ const liveVoices=["marin","cedar","alloy","ash","ballad","coral","echo","sage","shimmer","verse"];
  async function voiceStatus(){const res=await fetch(url+"/rest/v1/rpc/sb_ai_voice_status",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(8000)});return res.ok?await res.json():null;}
  async function signature(id:string){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret||""),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode("shadow-ai-live:"+uid+":"+id)))).map(x=>x.toString(16).padStart(2,"0")).join("");}
  async function hangup(id:string){const res=await fetch("https://api.openai.com/v1/realtime/calls/"+encodeURIComponent(id)+"/hangup",{method:"POST",headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(7000)});return res.ok||res.status===404;}
- if(body?.mode==="status"){let voice=null;try{voice=await voiceStatus();}catch{}return reply({enabled,vision:enabled,images:imageEnabled,web:webEnabled,pdf:enabled,member_limit:cfg?.member_limit,global_limit:cfg?.global_limit,image_limit:cfg?.image_limit,live:voiceAllowed&&voice!==null,voice_used:voice?.used??null,voice_community:voice?.community??null});}
+ if(body?.mode==="status"){let voice=null;try{voice=await voiceStatus();}catch{}return reply({enabled,vision:enabled,images:imageEnabled,web:webEnabled,pdf:enabled,member_limit:cfg?.member_limit,global_limit:cfg?.global_limit,image_limit:cfg?.image_limit,live:voiceAllowed&&voice!==null,voice_used:voice?.used??null,voice_community:voice?.community??null,live_voices:voiceAllowed&&voice!==null?liveVoices:[]});}
  if(body?.mode==="live_stop"){
   if(!secret||typeof body.call_id!=="string"||!/^rtc_[A-Za-z0-9_-]+$/.test(body.call_id)||typeof body.signature!=="string"||body.signature.length!==64)return reply({error:"Sesión inválida"},400);
   const expected=await signature(body.call_id);let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^body.signature.charCodeAt(i);if(diff!==0)return reply({error:"Sesión inválida"},403);
@@ -38,17 +39,19 @@ Deno.serve(async(req:Request)=>{
  if(body?.mode==="live_start"){
   if(!voiceAllowed)return reply({error:"Voz no disponible"},503);
   if(body.consent!==true||typeof body.sdp!=="string"||body.sdp.length>30000||!body.sdp.startsWith("v=0"))return reply({error:"Oferta de audio no válida"},400);
+  const selectedVoice=body.voice===undefined?"marin":body.voice;
+  if(typeof selectedVoice!=="string"||!liveVoices.includes(selectedVoice))return reply({error:"Voz no compatible"},400);
   const quota=await fetch(url+"/rest/v1/rpc/sb_ai_reserve_voice",{method:"POST",headers,body:"{}",signal:AbortSignal.timeout(8000)});
   if(!quota.ok||await quota.json()!==true)return reply({error:"Límite diario de voz alcanzado o acceso no autorizado"},429);
   const runtime=(globalThis as any).EdgeRuntime;if(!runtime?.waitUntil)return reply({error:"Protección de duración no disponible"},503);
-  const fd=new FormData();fd.set("sdp",body.sdp);fd.set("session",JSON.stringify({type:"realtime",model:liveModel,instructions:"Eres Shadow AI de Shadows Byte Gaming Official. Habla en español, con respuestas breves, adecuadas para una comunidad general. No inventes datos actuales, no solicites datos personales, no afirmes acceder a cuentas o ejecutar acciones. No tienes herramientas externas.",audio:{output:{voice:"marin"}}}));
+  const fd=new FormData();fd.set("sdp",body.sdp);fd.set("session",JSON.stringify({type:"realtime",model:liveModel,instructions:"Eres Shadow AI de Shadows Byte Gaming Official. Habla en español, con respuestas breves, adecuadas para una comunidad general. No inventes datos actuales, no solicites datos personales, no afirmes acceder a cuentas o ejecutar acciones. No tienes herramientas externas.",audio:{output:{voice:selectedVoice}}}));
   const hashed=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(uid))))).map(x=>x.toString(16).padStart(2,"0")).join("");
   const res=await fetch("https://api.openai.com/v1/realtime/calls",{method:"POST",headers:{Authorization:"Bearer "+secret,"OpenAI-Safety-Identifier":hashed},body:fd,signal:AbortSignal.timeout(20000)});
   if(!res.ok)return reply({error:"OpenAI no pudo iniciar la voz. Comprueba el acceso al modelo Realtime."},502);
   const id=res.headers.get("location")?.split("/").pop()||"";
   if(!/^rtc_[A-Za-z0-9_-]+$/.test(id))return reply({error:"No se pudo identificar la sesión de voz"},502);
   runtime.waitUntil((async()=>{await new Promise(r=>setTimeout(r,65000));try{await hangup(id);}catch{console.warn("No se pudo aplicar cierre automático de voz");}})());
-  const sdp=await res.text();return reply({sdp,call_id:id,signature:await signature(id),seconds:60});
+  const sdp=await res.text();return reply({sdp,call_id:id,signature:await signature(id),seconds:60,voice:selectedVoice});
  }
  if(raw.length>36000&&!["vision","pdf"].includes(body?.mode))return reply({error:"Consulta demasiado larga"},413);
  if(!enabled)return reply({error:"Modo generativo aún no configurado"},503);
