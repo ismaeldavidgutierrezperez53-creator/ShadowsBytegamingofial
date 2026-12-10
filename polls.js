@@ -37,7 +37,11 @@ async function renderCommunityPolls(){
  const info=document.createElement('p');info.textContent='Encuestas destacadas por la administración y las más votadas.';
  heading.append(title,info);host.append(heading);
  const grid=document.createElement('div');grid.className='poll-community-grid';host.append(grid);
- for(const entry of entries){
+ const characterMode=new URLSearchParams(location.hash.split('?')[1]||'').get('category')==='personajes';
+ const visibleEntries=characterMode?entries.filter(x=>x.poll.category==='personajes'):entries;
+ if(characterMode){title.textContent='⚔️ Batallas de personajes';info.textContent='Vota en los enfrentamientos publicados por administración.';const back=document.createElement('a');back.href='#/encuestas';back.textContent='Ver todas las encuestas';heading.append(back);if(!visibleEntries.length)grid.textContent='No hay batallas de personajes publicadas todavía.';}
+ else {const battle=document.createElement('a');battle.href='#/encuestas?category=personajes';battle.textContent='⚔️ Ver batallas de personajes';heading.append(battle);}
+ for(const entry of visibleEntries){
   const {poll,options,counts,total,mine,dataError}=entry;
   const expired=!!poll.closes_at&&new Date(poll.closes_at).getTime()<=Date.now();
   const closed=poll.status==='closed'||expired;
