@@ -53,6 +53,11 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
    least(me,target)::text || ':' || greatest(me,target)::text, 73));
  if action in ('request','accept') then
+   -- The existing moderation status table is authoritative for active bans/suspensions.
+   if exists(select 1 from public.member_moderation_status m
+    where m.user_id in (me,target) and
+    (m.action='ban' or (m.action='suspend' and m.expires_at>now())))
+   then raise exception 'Acción no disponible'; end if;
    if exists(select 1 from public.member_blocks b where
     (b.blocker_id=me and b.blocked_id=target) or (b.blocker_id=target and b.blocked_id=me))
    then raise exception 'Acción no disponible'; end if;
@@ -91,9 +96,36 @@ revoke all on function public.sb_evo_friend_list() from public, anon, authentica
 revoke all on function public.sb_evo_friend_action(uuid,text) from public, anon, authenticated;
 grant execute on function public.sb_evo_friend_list() to authenticated;
 grant execute on function public.sb_evo_friend_action(uuid,text) to authenticated;
+-- Read only the caller's own daily quota.
+create function public.sb_evo_friend_quota()
+returns integer
+language sql stable security definer set search_path = ''
+as $
+ select coalesce((select d.requests from public.sb_evo_friend_daily d
+ where d.user_id=auth.uid() and d.day=(now() at time zone 'UTC')::date),0);
+$;
+revoke all on function public.sb_evo_friend_quota() from public, anon, authenticated;
+grant execute on function public.sb_evo_friend_quota() to authenticated;
+
+-- Admin-only aggregates, not individual friendship or request records.
+create function public.sb_evo_friend_rate_summary()
+returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $
+begin
+ if auth.uid() is null or coalesce(auth.jwt()->'app_metadata'->>'role','') <> 'admin'
+ or not exists(select 1 from public.site_staff_roles s where s.user_id=auth.uid() and s.role in ('owner','admin'))
+ then raise exception 'Acceso no autorizado'; end if;
+ return (select jsonb_build_object('accounts',count(*),'requests',coalesce(sum(d.requests),0),
+ 'at_limit',count(*) filter(where d.requests>=20))
+ from public.sb_evo_friend_daily d where d.day=(now() at time zone 'UTC')::date);
+end;
+$;
+revoke all on function public.sb_evo_friend_rate_summary() from public, anon, authenticated;
+grant execute on function public.sb_evo_friend_rate_summary() to authenticated;
 commit;
--- Deployment gate: verify existing moderation restrictions and integrate server-side
--- eligibility checks before production. Verify block behavior, rate limit, private
+-- Deployment gate: verify existing moderation restrictions and the status schema in staging
+-- before production. The proposal checks active bans and suspensions. Verify block behavior, rate limit, private
 -- profiles, caller identity, concurrent requests, and grants with two test accounts.
 -- Existing blocks suppress list and requests; removing a block can reveal an old
 -- accepted relationship again. Decide whether to remove it on block before release.
