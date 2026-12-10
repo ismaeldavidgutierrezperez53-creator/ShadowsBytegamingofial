@@ -49,7 +49,7 @@ function chat(card,g,user){
 }
 // Shadow Evolution: an index of the existing RPG modules (no currency or XP changes).
 const rpgSections=[
- ['👑 Reino y gremios',[['Gremios y clanes','guilds'],['Mi gremio','guild-editor'],['Guerras de gremios','wars'],['Territorios','territories'],['Castillos','castle'],['Imperios y alianzas','empires'],['Guerra de monarcas','monarch-war']]],
+ ['👑 Reino y gremios',[['Rangos de cazadores','ranks'],['Gremios y clanes','guilds'],['Mi gremio','guild-editor'],['Guerras de gremios','wars'],['Territorios','territories'],['Castillos','castle'],['Imperios y alianzas','empires'],['Guerra de monarcas','monarch-war']]],
  ['⚔️ Aventuras y combates',[['Mazmorras','dungeons'],['Mazmorras cooperativas','coop'],['Jefes mundiales','bosses'],['Arena PvP','pvp'],['Torre infinita','tower'],['Mundo abierto','open-world'],['Mapa del mundo','world-map'],['Modo historia','story'],['Invasiones','invasions'],['Dimensiones','dimensions'],['Torneo interdimensional','interdimensional']]],
  ['🐺 Colecciones y evolución',[['Mascotas','pets'],['Cartas','cards'],['Monturas','mounts'],['Dragones','dragons'],['Criaturas cósmicas','cosmic-creatures'],['Ejército de sombras','army'],['Equipamiento','gear'],['Habilidades','skills'],['Clases RPG','classes'],['Talentos','talents'],['Fusión','fusion'],['Ascensión','ascension'],['Genética','genetics'],['Despertar','awakening'],['Trascendencia','transcendence']]],
  ['💎 Economía y misiones',[['Mercado de jugadores','market'],['Economía multiversal','galactic-economy'],['Profesiones','professions'],['Fabricación','crafting'],['Forja celestial','divine'],['Misiones legendarias','legendary'],['Reliquias','relics'],['Shadow Arcade y quiz','arcade']]],
@@ -66,7 +66,7 @@ function rpgIndex(root){
  input.addEventListener('input',draw);draw();root.append(index);
  const requested=new URLSearchParams(location.hash.split('?')[1]||'').get('module');
  if(requested&&rpgSections.some(([,entries])=>entries.some(([,key])=>key===requested))){
-  let observer;const tryJump=()=>{if(!root.isConnected){observer?.disconnect();return;}if(document.getElementById('sb-shadow-'+requested)&&root.contains(document.getElementById('sb-shadow-'+requested))){observer?.disconnect();requestAnimationFrame(()=>{if(root.isConnected&&location.hash.split('?')[0]==='#/shadow-universe')jump(requested);});}};
+  let observer;const tryJump=()=>{if(!index.isConnected){observer?.disconnect();return;}if(document.getElementById('sb-shadow-'+requested)&&root.contains(document.getElementById('sb-shadow-'+requested))){observer?.disconnect();requestAnimationFrame(()=>{if(index.isConnected&&root.contains(index)&&new URLSearchParams(location.hash.split('?')[1]||'').get('module')===requested&&location.hash.split('?')[0]==='#/shadow-universe')jump(requested);});}};
   observer=new MutationObserver(tryJump);observer.observe(root,{childList:true});tryJump();setTimeout(()=>observer.disconnect(),15000);
  }
 }
@@ -93,7 +93,7 @@ async function mount(){
   const stats=panel();stats.append(el('h2','⚔️ Mi rango RPG'));
   if(xpResult.error||xpResult.data===null||!Number.isFinite(Number(xpResult.data))){stats.append(el('p','No se pudo consultar tu XP.'))}
   else{const xp=Math.max(0,Number(xpResult.data));const i=rankRules.reduce((idx,r,j)=>xp>=r[0]?j:idx,0);const next=rankRules[i+1];stats.append(el('h3','Rango '+rankRules[i][1]),el('p','Nivel '+(Math.floor(Math.sqrt(xp/100))+1)+' · '+xp+' XP de comunidad'));if(next){const bar=el('progress');bar.max=next[0]-rankRules[i][0];bar.value=xp-rankRules[i][0];bar.style.width='100%';stats.append(bar,el('p','Próximo rango: '+next[1]+' · faltan '+(next[0]-xp)+' XP'));}}
-  const mission=el('a','📜 Misiones, recompensas y niveles','outline-btn mini');mission.href='#/logros';stats.append(mission);root.append(stats);
+  const mission=el('a','📜 Misiones, recompensas y niveles','outline-btn mini');mission.href='#/logros';stats.id='sb-shadow-ranks';stats.append(mission);root.append(stats);
   if(!xpResult.error&&xpResult.data!==null&&Number.isFinite(Number(xpResult.data)))rankLadder(stats,Math.max(0,Number(xpResult.data)));
   rpgIndex(root);
   const oracle=panel();oracle.id='sb-shadow-oracle';root.append(oracle);if(window.SBOracle){window.SBOracle.mount(oracle,user)}else{oracle.append(el('p','Actualiza la aplicación para acceder al Oráculo del destino.'))}
