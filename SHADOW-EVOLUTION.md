@@ -17,3 +17,6 @@ La rama conserva los módulos existentes. Añade un centro de accesos en inicio 
 7. No almacenar claves service_role ni tokens de plataformas en el frontend. Para estado en directo usar backend autorizado y verificar API de cada plataforma.
 
 Esta fase no certifica el estado de seguridad de Supabase ni implementa todas las funciones solicitadas; requiere revisión y pruebas de navegador antes de fusionar.
+
+## Fase 3 — Shadow Social
+Se añade shadow-evolution-social.js y una migración independiente shadow-evolution-friendships.sql. No se aplica automáticamente. Probar primero en staging: solicitudes cruzadas, aceptación exclusiva por destinatario, cancelación por emisor, eliminación por ambas partes, bloqueos, perfiles privados, límites diarios, sesión cerrada y acceso directo a tablas denegado. Verificar restricciones de cuentas sancionadas e integrar la comprobación de elegibilidad existente antes de producción. Revisar si bloquear debe eliminar definitivamente una amistad; la versión propuesta oculta la relación mientras exista el bloqueo. Los módulos de historias, reels, perfiles, insignias, grupos y alianzas RPG se reutilizan sin cambios en permisos. Alianzas entre comunidades externas no implementadas.
