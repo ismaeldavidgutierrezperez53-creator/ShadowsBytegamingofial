@@ -1,0 +1,19 @@
+# Shadow Evolution — primera fase
+La rama conserva los módulos existentes. Añade un centro de accesos en inicio y cuenta, búsqueda por nombre y palabras clave de las secciones visibles, diseño adaptable y enlaces oficiales de Twitch/Kick. No consulta estado en vivo ni busca contenidos de la base de datos. No modifica datos ni permisos.
+
+## Inventario y próximas verificaciones
+- RPG: shadow-universe.js, shadow-dungeons.js, shadow-world-bosses.js, shadow-pets.js, shadow-cards.js, shadow-player-market.js, shadow-legendary-missions.js, shadow-guild-wars.js. Reutilizar rangos y XP; confirmar economía existente antes de introducir otra moneda.
+- Social: community-stories.js, community-reels.js, supabase-client.js (seguimientos, grupos, publicaciones), módulos de perfiles e insignias. Verificar amistad bilateral y alianzas antes de ampliar; no asumir que seguir equivale a amistad.
+- Gaming: shadow-arcade.js, shadow-academy.js, shadow-arena.js, shadow-recruitment.js, release-calendar.js y community-tournaments-v9.js. Validar ligas y batallas de personajes.
+- Seguridad: admin.js, role-management.js, member-moderation.js, appeals.js, shadow-sentinel.js, profile-backup.js. Exportar perfiles no equivale a respaldo de base de datos.
+
+## Pruebas previas a publicación
+1. Probar inicio, cuenta, búsqueda (acentos, teclado, sin resultados), menú móvil 320/390 px y navegación atrás/adelante.
+2. Probar como invitado, miembro, moderador y admin; las rutas ocultas no deben aparecer en los accesos ni búsquedas.
+3. Probar PWA y actualización de caché en una instalación existente; verificar que CSS y JS nuevos se descargan.
+4. Comprobar noticias, inicio de sesión, perfiles, mensajes y módulos RPG existentes.
+5. En proyecto Supabase de pruebas, revisar RLS y grants de tablas y storage, RPC de economía (transacciones atómicas, idempotencia), expiración de historias, pertenencia a grupos privados, límites antispam y permisos de moderación. Probar acceso cruzado con dos usuarios. No confiar en controles de interfaz como autorización.
+6. Confirmar copias de seguridad de base de datos y prueba de restauración. No aplicar migraciones en producción hasta contar con copia y pruebas.
+7. No almacenar claves service_role ni tokens de plataformas en el frontend. Para estado en directo usar backend autorizado y verificar API de cada plataforma.
+
+Esta fase no certifica el estado de seguridad de Supabase ni implementa todas las funciones solicitadas; requiere revisión y pruebas de navegador antes de fusionar.
