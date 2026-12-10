@@ -220,6 +220,7 @@
 #nav .sb-menu-edit-row button:disabled{opacity:.35;cursor:default}
 #nav .sb-menu-new{font:700 10px Arial,sans-serif;background:#166534;color:#fff;border-radius:6px;padding:3px;flex:none}
 </style>
+  <link rel="stylesheet" href="shadow-evolution.css?v=20261210-1" />
 </head>
 <body>
   <!-- Pantalla de inicio de Shadows Byte (web y PWA instalada). -->
@@ -654,5 +655,6 @@ async function load(id){const n=++generation;uid=id;ready=false;panel.hidden=tru
  document.getElementById('menuToggle')?.addEventListener('click',()=>{if(ready){render();news(generation).catch(()=>{});}});
 })();
 </script>
+  <script src="shadow-evolution.js?v=20261210-1"></script>
 </body>
 </html>
