@@ -23,3 +23,15 @@ Se añade shadow-evolution-social.js y una migración independiente shadow-evolu
 
 ## Fase 4 — Shadow Play
 Añade shadow-evolution-gaming.js al centro anime-gaming: quiz local, memoria, reflejos, enlaces a reclutamiento, academia, arena y torneos; reproductores Twitch/Kick bajo acción explícita. Las prácticas no conceden XP. polls.js filtra la categoría personajes reutilizando el voto existente; no crea encuestas por sí solo. release-calendar.js exporta eventos .ics con fecha conocida (anime: 30 minutos orientativos; juegos sin hora: día completo). community-tournaments-v9.js admite acceso directo a la lista existente. No se crean ligas nuevas ni se consulta el estado de emisión. Verificar en navegador los minijuegos, navegación por teclado, visibilidad por rol, votos y recompensas existentes, importación ICS con acentos y zonas horarias, reproductores y caché PWA. Confirmar configuración de privacidad y consentimiento de terceros antes de producción. No requiere migraciones nuevas de base de datos.
+
+## Fase 5 — Shadow Security
+Añade shadow-evolution-security.js: centro administrativo de solo lectura, doble comprobación de cargo, actividad reciente filtrable y métricas agregadas de antispam. Reutiliza sanciones, apelaciones, roles y Sentinel; no cambia los permisos existentes. La migración de amistades incorpora comprobación de suspensiones y expulsiones activas, cuota propia y resumen agregado para administradores. No ejecutar en producción sin validar el esquema y los permisos en staging.
+
+### Copias de seguridad y restauración
+1. En el dashboard privado de Supabase, verificar plan, retención y fecha de la última copia de PostgreSQL. Habilitar PITR si procede y está disponible.
+2. Crear una copia previa a migraciones mediante los mecanismos oficiales del proyecto. Conservarla cifrada, fuera del repositorio público, con acceso limitado. Respaldar también los archivos de Storage por separado: una copia SQL no contiene sus binarios. Documentar configuración de Auth, Edge Functions y tareas programadas sin publicar secretos.
+3. Restaurar en un entorno aislado, validar autenticación, recuentos, políticas, objetos de Storage, economía y relaciones. Documentar fecha, resultado y responsable. No restaurar sobre producción para probar.
+4. Acordar objetivos de recuperación, retención y frecuencia. No considerar ninguna copia realizada o verificada hasta comprobar una restauración.
+
+### Auditoría antes de publicar
+Ejecutar shadow-evolution-security-audit.sql como administrador de staging; revisar tablas sin RLS, políticas, grants, funciones SECURITY DEFINER, vistas y buckets. Los resultados son privados. Probar como anon, dos miembros distintos, miembro sancionado, moderador y administrador. Verificar límites de amistad simultáneos, no acceso directo a tablas de amistad, separación de usuarios, bloqueo, permisos de grupos y expiración de historias. Revisar funciones Edge existentes y sus comprobaciones de identidad y cargo. No se ha ejecutado el SQL ni realizado copia real; la auditoría de producción no está certificada.
