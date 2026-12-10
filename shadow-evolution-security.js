@@ -36,7 +36,7 @@ function mount(){
  const who=await authorize();if(!live()||token!==generation)return;if(!who||uid&&uid!==who){clear();return;}uid=who;root.hidden=false;
  const [result,quota]=await Promise.allSettled([sb.rpc('sb_sentinel_dashboard'),sb.rpc('sb_evo_friend_rate_summary')]);
  if(!live()||token!==generation)return;
- if(await authorize()!==uid){clear();return;}if(!live()||token!==generation)return;
+ const verified=await authorize();if(!live()||token!==generation)return;if(verified!==uid){clear();return;}
  const data=result.status==='fulfilled'?check(result.value):null;
  if(!data?.admin){status.textContent='Auditoría no disponible o acceso no autorizado.';return;}
  const events=auditData(data);const summary=el('div',null,'sb-evo-grid');
@@ -51,7 +51,7 @@ function mount(){
  body.append(el('p','Alcanzar un límite no implica abuso. No se imponen sanciones automáticas.'));
  body.append(el('h3','Copias de seguridad'),el('p','El respaldo de PostgreSQL, almacenamiento y restauración debe verificarse desde el proyecto Supabase. Este panel no realiza ni certifica una copia.'),el('h3','Revisión de seguridad'),el('p','Esta vista no verifica todas las políticas RLS, los permisos de funciones ni los buckets. Utiliza el guion SQL de auditoría del repositorio en el entorno de pruebas.'));
  status.textContent='Última consulta: '+date(data.server_time)+' · registros recientes, no totales históricos.';
- }catch(e){if(live()&&token===generation){body.replaceChildren();status.textContent='No se pudo consultar el centro de seguridad.';}}
+ }catch(e){if(live()&&token===generation){body.replaceChildren();root.hidden=true;status.textContent='No se pudo consultar el centro de seguridad.';}}
  }
  controls.append(button('Actualizar diagnóstico',load));
  load();
@@ -59,6 +59,6 @@ function mount(){
 let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mount();});};
 new MutationObserver(schedule).observe(app,{childList:true,subtree:true});
 window.addEventListener('hashchange',schedule);
-sb.auth.onAuthStateChange((event)=>{if(['SIGNED_OUT','USER_UPDATED','TOKEN_REFRESHED'].includes(event)){const panel=app.querySelector('.sb-evo-security');if(panel){panel.remove();schedule();}}});
+let lastUser;sb.auth.onAuthStateChange((event,session)=>{const identity=(session?.user?.id||'')+':'+(session?.user?.app_metadata?.role||'');const changed=lastUser!==undefined&&lastUser!==identity;lastUser=identity;if(changed||['SIGNED_OUT','USER_UPDATED','TOKEN_REFRESHED'].includes(event)){const panel=app.querySelector('.sb-evo-security');if(panel){panel.remove();schedule();}}});
 schedule();
 })();
