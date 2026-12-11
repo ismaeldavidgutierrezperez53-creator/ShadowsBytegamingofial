@@ -172,6 +172,7 @@
    insert(section);
    const queryPart=location.hash.includes('?')?location.hash.slice(location.hash.indexOf('?')+1):'';
    const requestedTournament=new URLSearchParams(queryPart).get('tournament');
+   if(new URLSearchParams(queryPart).get('section')==='tournaments'&&!requestedTournament){section.scrollIntoView({behavior:reduced()?'auto':'smooth',block:'start'});}
    if(requestedTournament){
     const requestedCard=document.getElementById('community-tournament-'+requestedTournament);
     if(requestedCard)requestedCard.scrollIntoView({behavior:reduced()?'auto':'smooth',block:'center'});

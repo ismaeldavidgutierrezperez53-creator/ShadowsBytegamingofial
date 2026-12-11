@@ -47,6 +47,34 @@ function chat(card,g,user){
  form.onsubmit=async e=>{e.preventDefault();const body=input.value.trim();if(!body)return;send.disabled=true;try{checked(await sb.from('sb_shadow_guild_messages').insert({guild_id:g.id,body}));input.value='';await load()}catch(e){status.textContent=e.message}finally{send.disabled=false}};
  area.append(button('Actualizar chat',load),list,form,status);load();
 }
+// Shadow Evolution: an index of the existing RPG modules (no currency or XP changes).
+const rpgSections=[
+ ['👑 Reino y gremios',[['Rangos de cazadores','ranks'],['Gremios y clanes','guilds'],['Mi gremio','guild-editor'],['Guerras de gremios','wars'],['Territorios','territories'],['Castillos','castle'],['Imperios y alianzas','empires'],['Guerra de monarcas','monarch-war']]],
+ ['⚔️ Aventuras y combates',[['Mazmorras','dungeons'],['Mazmorras cooperativas','coop'],['Jefes mundiales','bosses'],['Arena PvP','pvp'],['Torre infinita','tower'],['Mundo abierto','open-world'],['Mapa del mundo','world-map'],['Modo historia','story'],['Invasiones','invasions'],['Dimensiones','dimensions'],['Torneo interdimensional','interdimensional']]],
+ ['🐺 Colecciones y evolución',[['Mascotas','pets'],['Cartas','cards'],['Monturas','mounts'],['Dragones','dragons'],['Criaturas cósmicas','cosmic-creatures'],['Ejército de sombras','army'],['Equipamiento','gear'],['Habilidades','skills'],['Clases RPG','classes'],['Talentos','talents'],['Fusión','fusion'],['Ascensión','ascension'],['Genética','genetics'],['Despertar','awakening'],['Trascendencia','transcendence']]],
+ ['💎 Economía y misiones',[['Mercado de jugadores','market'],['Economía multiversal','galactic-economy'],['Profesiones','professions'],['Fabricación','crafting'],['Forja celestial','divine'],['Misiones legendarias','legendary'],['Reliquias','relics'],['Shadow Arcade y quiz','arcade']]],
+ ['♾️ Multiverso',[['Oráculo','oracle'],['Constelaciones','constellations'],['Órdenes de creación','creation-orders'],['Leyes universales','universal-laws'],['Realidades','realities'],['Trono','throne'],['Catástrofes','catastrophes'],['Multiverso','multiverse'],['Panteón','pantheon'],['Portales temporales','temporal']]]
+];
+function rpgIndex(root){
+ const index=el('section',undefined,'sb-evo sb-evo-rpg');index.id='sb-shadow-index';
+ index.append(el('p','SHADOW EVOLUTION · RPG','evo-kicker'),el('h2','🧭 Centro de aventuras'),el('p','Encuentra un módulo sin recorrer toda la página. Tus rangos y recompensas no cambian.'));
+ const input=el('input');input.type='search';input.maxLength=80;input.placeholder='Buscar mazmorras, cartas, gremios…';input.setAttribute('aria-label','Buscar módulos RPG');
+ const list=el('div'),status=el('p');status.setAttribute('role','status');index.append(input,status,list);
+ const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ function jump(key){const target=document.getElementById('sb-shadow-'+key);if(!target||!root.contains(target)){status.textContent='El módulo no está disponible todavía. Espera a que termine de cargar.';return;}target.setAttribute('tabindex','-1');target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
+ function draw(){list.replaceChildren();let total=0;const term=norm(input.value);for(const [title,entries] of rpgSections){const group=el('section');group.append(el('h3',title));const grid=el('div',undefined,'sb-evo-grid');for(const [name,key] of entries){if(term&&!norm(title+' '+name).includes(term))continue;const b=button(name,()=>jump(key));b.className='evo-tile';grid.append(b);total++;}if(grid.children.length){group.append(grid);list.append(group);}}status.textContent=total+' módulos';}
+ input.addEventListener('input',draw);draw();root.append(index);
+ const requested=new URLSearchParams(location.hash.split('?')[1]||'').get('module');
+ if(requested&&rpgSections.some(([,entries])=>entries.some(([,key])=>key===requested))){
+  let observer;const tryJump=()=>{if(!index.isConnected){observer?.disconnect();return;}if(document.getElementById('sb-shadow-'+requested)&&root.contains(document.getElementById('sb-shadow-'+requested))){observer?.disconnect();requestAnimationFrame(()=>{if(index.isConnected&&root.contains(index)&&new URLSearchParams(location.hash.split('?')[1]||'').get('module')===requested&&location.hash.split('?')[0]==='#/shadow-universe')jump(requested);});}};
+  observer=new MutationObserver(tryJump);observer.observe(root,{childList:true});tryJump();setTimeout(()=>observer.disconnect(),15000);
+ }
+}
+function rankLadder(stats,xp){
+ const details=el('details');details.append(el('summary','🏅 Escala de rangos de cazador'));
+ const list=el('ol');for(const [threshold,rank] of rankRules){const li=el('li',rank+' — '+threshold.toLocaleString('es-ES')+' XP'+(xp>=threshold?' · alcanzado':''));list.append(li);}details.append(list);stats.append(details);
+}
+
 async function mount(){
  const root=document.getElementById('sb-shadow-universe');if(!root)return;
  root.replaceChildren(el('p','Cargando Shadow Universe…'));
@@ -65,7 +93,9 @@ async function mount(){
   const stats=panel();stats.append(el('h2','⚔️ Mi rango RPG'));
   if(xpResult.error||xpResult.data===null||!Number.isFinite(Number(xpResult.data))){stats.append(el('p','No se pudo consultar tu XP.'))}
   else{const xp=Math.max(0,Number(xpResult.data));const i=rankRules.reduce((idx,r,j)=>xp>=r[0]?j:idx,0);const next=rankRules[i+1];stats.append(el('h3','Rango '+rankRules[i][1]),el('p','Nivel '+(Math.floor(Math.sqrt(xp/100))+1)+' · '+xp+' XP de comunidad'));if(next){const bar=el('progress');bar.max=next[0]-rankRules[i][0];bar.value=xp-rankRules[i][0];bar.style.width='100%';stats.append(bar,el('p','Próximo rango: '+next[1]+' · faltan '+(next[0]-xp)+' XP'));}}
-  const mission=el('a','📜 Misiones, recompensas y niveles','outline-btn mini');mission.href='#/logros';stats.append(mission);root.append(stats);
+  const mission=el('a','📜 Misiones, recompensas y niveles','outline-btn mini');mission.href='#/logros';stats.id='sb-shadow-ranks';stats.append(mission);root.append(stats);
+  if(!xpResult.error&&xpResult.data!==null&&Number.isFinite(Number(xpResult.data)))rankLadder(stats,Math.max(0,Number(xpResult.data)));
+  rpgIndex(root);
   const oracle=panel();oracle.id='sb-shadow-oracle';root.append(oracle);if(window.SBOracle){window.SBOracle.mount(oracle,user)}else{oracle.append(el('p','Actualiza la aplicación para acceder al Oráculo del destino.'))}
   const constellations=panel();constellations.id='sb-shadow-constellations';root.append(constellations);if(window.SBConstellations){window.SBConstellations.mount(constellations,user)}else{constellations.append(el('p','Actualiza la aplicación para acceder a la forja estelar.'))}
   const creationOrders=panel();creationOrders.id='sb-shadow-creation-orders';root.append(creationOrders);if(window.SBCreationOrders){window.SBCreationOrders.mount(creationOrders,user)}else{creationOrders.append(el('p','Actualiza la aplicación para acceder a las órdenes universales.'))}
@@ -116,7 +146,7 @@ async function mount(){
   const bosses=panel();bosses.id='sb-shadow-bosses';root.append(bosses);if(window.SBWorldBosses){window.SBWorldBosses.mount(bosses,user)}else{bosses.append(el('p','Actualiza la aplicación para acceder a jefes mundiales.'))}
   const cards=panel();cards.id='sb-shadow-cards';root.append(cards);if(window.SBShadowCards){window.SBShadowCards.mount(cards,user)}else{cards.append(el('p','El álbum no se pudo cargar. Actualiza la aplicación.'))}
   const ownResult=await sb.from('sb_shadow_guilds').select('id,owner_id,name,description,shield').eq('owner_id',user.id).maybeSingle();const own=checked(ownResult);if(!root.isConnected)return;
-  const editor=panel();editor.append(el('h2',own?'🛡️ Administrar mi gremio':'🛡️ Crear un gremio'));
+  const editor=panel();editor.id='sb-shadow-guild-editor';editor.append(el('h2',own?'🛡️ Administrar mi gremio':'🛡️ Crear un gremio'));
   const form=el('form');const name=el('input');name.id='sb-shadow-name';name.required=true;name.minLength=3;name.maxLength=40;name.value=own?.name||'';name.placeholder='Nombre del gremio';name.style.cssText='display:block;width:100%;margin:8px 0';
   const nl=el('label','Nombre');nl.htmlFor=name.id;
   const desc=el('textarea');desc.id='sb-shadow-description';desc.maxLength=300;desc.rows=3;desc.value=own?.description||'';desc.style.cssText='display:block;width:100%;margin:8px 0';

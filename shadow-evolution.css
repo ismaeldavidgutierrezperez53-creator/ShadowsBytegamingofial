@@ -1,0 +1,22 @@
+/* Shadow Evolution — scoped, responsive enhancements. */
+.sb-evo{--evo-bg:#111016;--evo-border:#a52b4566;--evo-fg:#fff2f5;--evo-muted:#ddc8d1;color:var(--evo-fg);background:linear-gradient(145deg,#24101d,var(--evo-bg));border:1px solid var(--evo-border);border-radius:18px;padding:clamp(16px,3vw,30px);margin:18px auto;max-width:1200px;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.sb-evo h2,.sb-evo h3{margin:0 0 8px;color:var(--evo-fg)}
+.sb-evo p{color:var(--evo-muted);margin:6px 0 14px}
+.sb-evo .evo-kicker{font-size:.8rem;letter-spacing:.15em;font-weight:700;color:#ff9eae}
+.sb-evo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.sb-evo a.evo-tile,.sb-evo button,.sb-evo .evo-result{display:block;color:var(--evo-fg);background:#201820;border:1px solid #aa486655;border-radius:12px;padding:12px;text-align:left;text-decoration:none;min-height:44px;box-sizing:border-box}
+.sb-evo a.evo-tile:hover,.sb-evo button:hover,.sb-evo .evo-result:hover{border-color:#ff8ca4;background:#35202b}
+.sb-evo :focus-visible{outline:2px solid #ff9eae;outline-offset:3px}
+.sb-evo a.evo-tile span,.sb-evo .evo-result small{display:block;color:var(--evo-muted);font-size:.85rem;margin-top:3px}
+.sb-evo h3{margin-top:18px}.sb-evo [hidden]{display:none!important}
+.sb-evo form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.sb-evo input{flex:1 1 180px;width:100%;min-width:0;min-height:44px;background:#100d12;color:var(--evo-fg);border:1px solid #a85870;border-radius:10px;padding:10px;box-sizing:border-box;font:inherit}
+.sb-evo button{font:inherit;cursor:pointer}.sb-evo button:disabled{opacity:.6;cursor:not-allowed}
+.sb-evo-results{display:grid;gap:6px;max-height:360px;overflow:auto}
+.sb-evo-search{margin:12px 0;max-width:none;padding:14px}
+.sb-evo-search [role=status]{font-size:.85rem}
+.sb-evo-home{width:calc(100% - 32px)}
+.sb-evo .evo-tv{margin-top:22px;border-top:1px solid var(--evo-border);padding-top:14px}
+@media(max-width:600px){.sb-evo{padding:14px;border-radius:12px}.sb-evo-home{width:calc(100% - 20px)}.sb-evo-grid{grid-template-columns:1fr 1fr}.sb-evo a.evo-tile{padding:10px}.sb-evo form button{flex:1 1 auto}}
+@media(max-width:360px){.sb-evo-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.sb-evo *{scroll-behavior:auto!important;transition:none!important}}
